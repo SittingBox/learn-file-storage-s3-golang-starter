@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -83,7 +85,16 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 
 	fileExtension := contentTypeParts[1]
 
-	videoFileName := fmt.Sprintf("%s.%s", videoIDString, fileExtension)
+	cyrptoRandBytes := make([]byte, 16)
+	_, err = rand.Read(cyrptoRandBytes)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error generating random bytes", err)
+		return
+	}
+
+	base64Encoded := base64.RawURLEncoding.EncodeToString(cyrptoRandBytes)
+
+	videoFileName := fmt.Sprintf("%s.%s", base64Encoded, fileExtension)
 
 	videoFilePath := filepath.Join(cfg.assetsRoot, videoFileName)
 
