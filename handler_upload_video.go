@@ -69,7 +69,7 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	tempFile, err := os.CreateTemp("", "tubely-upload.mp4")
+	tempFile, err := os.CreateTemp("", "tubely-upload-*.mp4")
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Error creating temp file", err)
 		return
@@ -83,11 +83,29 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	_, err = tempFile.Seek(0, io.SeekStart)
+	aspectRatio, err := getVideoAspectRatio(tempFile.Name())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Error reseting video", err)
+		respondWithError(w, http.StatusInternalServerError, "Error finding video aspect ratio", err)
 		return
 	}
+
+	ratioPrefix := ""
+
+	switch {
+	case aspectRatio == "16:9":
+		ratioPrefix = "landscape"
+	case aspectRatio == "9:16":
+		ratioPrefix = "portrait"
+	default:
+		ratioPrefix = "other"
+	}
+
+	processedVideoFilepath, err := processVideoForFastStart(tempFile.Name())
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error processing Video", err)
+		return
+	}
+	defer os.Remove(processedVideoFilepath)
 
 	cyrptoRandBytes := make([]byte, 32)
 	_, err = rand.Read(cyrptoRandBytes)
@@ -98,12 +116,19 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 
 	base64Encoded := base64.RawURLEncoding.EncodeToString(cyrptoRandBytes)
 
-	fileName := fmt.Sprintf(base64Encoded + ".mp4")
+	fileName := fmt.Sprintf("%s/%s.mp4", ratioPrefix, base64Encoded)
+
+	processedVideo, err := os.Open(processedVideoFilepath)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error finding processed video", err)
+		return
+	}
+	defer processedVideo.Close()
 
 	_, err = cfg.s3Client.PutObject(r.Context(), &s3.PutObjectInput{
 		Bucket:      aws.String(cfg.s3Bucket),
 		Key:         aws.String(fileName),
-		Body:        tempFile,
+		Body:        processedVideo,
 		ContentType: aws.String(mediaType),
 	})
 	if err != nil {
