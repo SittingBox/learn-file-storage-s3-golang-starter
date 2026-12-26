@@ -136,7 +136,7 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	s3URL := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", cfg.s3Bucket, cfg.s3Region, fileName)
+	s3URL := fmt.Sprintf("%s/%s", cfg.s3CfDistribution, fileName)
 
 	dbVideo.VideoURL = &s3URL
 
@@ -145,6 +145,14 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		respondWithError(w, http.StatusInternalServerError, "Error updating database", err)
 		return
 	}
+
+	/*
+		signedVideo, err := cfg.dbVideoToSignedVideo(dbVideo, r.Context())
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Error generating signed URL", err)
+			return
+		}
+	*/
 
 	respondWithJSON(w, http.StatusOK, dbVideo)
 }

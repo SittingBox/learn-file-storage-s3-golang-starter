@@ -82,6 +82,18 @@ func (cfg *apiConfig) handlerVideoMetaDelete(w http.ResponseWriter, r *http.Requ
 }
 
 func (cfg *apiConfig) handlerVideoGet(w http.ResponseWriter, r *http.Request) {
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Couldn't find JWT", err)
+		return
+	}
+
+	userID, err := auth.ValidateJWT(tokenString, cfg.jwtSecret)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Couldn't validate JWT", err)
+		return
+	}
+
 	videoIDString := r.PathValue("videoID")
 	videoID, err := uuid.Parse(videoIDString)
 	if err != nil {
@@ -94,6 +106,19 @@ func (cfg *apiConfig) handlerVideoGet(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusNotFound, "Couldn't get video", err)
 		return
 	}
+
+	if video.UserID != userID {
+		respondWithError(w, http.StatusForbidden, "You can't access this video", nil)
+		return
+	}
+
+	/*
+		signedVideo, err := cfg.dbVideoToSignedVideo(video, r.Context())
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Error generating signed URL", err)
+			return
+		}
+	*/
 
 	respondWithJSON(w, http.StatusOK, video)
 }
@@ -115,6 +140,21 @@ func (cfg *apiConfig) handlerVideosRetrieve(w http.ResponseWriter, r *http.Reque
 		respondWithError(w, http.StatusInternalServerError, "Couldn't retrieve videos", err)
 		return
 	}
+
+	/*
+		signedVideos := make([]database.Video, 0, len(videos))
+
+		for _, v := range videos {
+			signedVideo, err := cfg.dbVideoToSignedVideo(v, r.Context())
+			if err != nil {
+				respondWithError(w, http.StatusInternalServerError, "Error generating signed URL", err)
+				return
+			}
+
+			signedVideos = append(signedVideos, signedVideo)
+
+		}
+	*/
 
 	respondWithJSON(w, http.StatusOK, videos)
 }
